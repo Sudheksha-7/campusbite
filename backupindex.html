@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CampusBite</title>
+  <style>
+    body { font-family: sans-serif; max-width: 400px; margin: auto; padding: 16px; background: #fff7ed; }
+    .item { display: flex; justify-content: space-between; align-items: center;
+            background: white; padding: 12px; margin-bottom: 10px; border-radius: 10px; }
+    button { background: #ea580c; color: white; border: none; padding: 8px 16px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <h1>CampusBite 🍔</h1>
+  <p>Skip the canteen queue!</p>
+
+  <div class="item"><span>Samosa - ₹15</span><button onclick="changeQty('Samosa', 15, 1)">Add</button></div>
+  <div class="item"><span>Veg Puff - ₹20</span><button onclick="changeQty('Veg Puff', 20, 1)">Add</button></div>
+  <div class="item"><span>Tea - ₹12</span><button onclick="changeQty('Tea', 12, 1)">Add</button></div>
+  <div class="item"><span>Plum Cake - ₹15</span><button onclick="changeQty('Plum Cake', 15, 1)">Add</button></div>
+
+  <h2>Your Cart 🛒</h2>
+  <div id="cart"></div>
+  <h3>Total: ₹<span id="total">0</span></h3>
+  <button onclick="placeOrder()">Place Order</button>
+  <h2 id="message"></h2>
+
+  <script>
+    let cart = {};
+    let total = 0;
+
+    function changeQty(name, price, change) {
+      if (!cart[name]) {
+        cart[name] = { price: price, qty: 0 };
+      }
+      cart[name].qty += change;
+      if (cart[name].qty === 0) {
+        delete cart[name];
+      }
+      document.getElementById("message").textContent = "";
+      showCart();
+    }
+
+    function showCart() {
+      let html = "";
+      total = 0;
+
+      for (let name in cart) {
+        const price = cart[name].price;
+        const qty = cart[name].qty;
+        total += price * qty;
+
+        html += `<div class="item">
+          <span>${name} x ${qty} = ₹${price * qty}</span>
+          <span>
+            <button onclick="changeQty('${name}', ${price}, -1)">−</button>
+            <button onclick="changeQty('${name}', ${price}, 1)">+</button>
+          </span>
+        </div>`;
+      }
+
+      document.getElementById("cart").innerHTML = html;
+      document.getElementById("total").textContent = total;
+    }
+
+    function placeOrder() {
+      const message = document.getElementById("message");
+
+      if (total === 0) {
+        message.textContent = "Your cart is empty!";
+        return;
+      }
+
+      const token = Math.floor(Math.random() * 100) + 1;
+      message.textContent = "Order placed! Token " + token + ". Pay ₹" + total + " at the counter.";
+
+      cart = {};
+      showCart();
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CampusBite</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root { --bg:#F5F3FF; --card:#ffffff; --text:#1f1b2e; --muted:#777; --line:#ddd6fe; --soft:#ede9fe; }
+    body.dark { --bg:#14111f; --card:#1f1b2e; --text:#f1eefc; --muted:#a79fc4; --line:#3b3358; --soft:#2d2644; }
+    body { margin:0; font-family:sans-serif; background:var(--bg); color:var(--text); }
+    #app { max-width:430px; margin:auto; min-height:100vh; padding:16px 16px 150px; }
+    .page { display:none; } .page.active { display:block; }
+
+    .header { background:#6D28D9; color:white; margin:-16px -16px 16px; padding:24px 16px; border-radius:0 0 24px 24px; }
+    .header h1 { margin:0 0 4px; font-size:24px; } .header p { margin:0; opacity:.9; }
+    .back { background:rgba(255,255,255,.2); color:white; border:none; padding:6px 12px; border-radius:14px; margin-bottom:10px; }
+    h2 { margin:18px 0 10px; font-size:18px; }
+
+    .banner { background:linear-gradient(135deg,#6D28D9,#A855F7); color:white; border-radius:16px; padding:18px; cursor:pointer; min-height:90px; }
+    .banner b { font-size:18px; display:block; margin-bottom:4px; } .banner small { opacity:.9; }
+    .dots { text-align:center; margin-top:8px; }
+    .dots i { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--line); margin:0 3px; }
+    .dots i.on { background:#6D28D9; }
+
+    .chips { display:flex; gap:8px; overflow-x:auto; padding-bottom:6px; }
+    .chip { background:var(--card); color:#8B5CF6; border:1px solid #6D28D9; padding:8px 16px; border-radius:20px; white-space:nowrap; }
+    .chip.active { background:#6D28D9; color:white; }
+
+    .search, .input { width:100%; padding:12px; border:1px solid var(--line); border-radius:12px; font-size:16px; margin-bottom:12px; background:var(--card); color:var(--text); font-family:inherit; }
+    .filters { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; font-size:14px; }
+    .filters select { padding:6px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); }
+
+    .card { display:flex; gap:12px; align-items:center; background:var(--card); padding:10px; border-radius:16px; margin-bottom:12px; box-shadow:0 2px 8px rgba(109,40,217,.08); }
+    .card img, .ph { width:80px; height:80px; border-radius:12px; object-fit:cover; flex-shrink:0; }
+    .ph { background:var(--soft); display:flex; align-items:center; justify-content:center; font-size:36px; }
+    .info { flex:1; } .info b { display:block; margin-bottom:2px; }
+    .info span { color:#8B5CF6; font-weight:bold; }
+    .tag { font-size:12px; color:var(--muted) !important; font-weight:normal !important; }
+
+    .dot { display:inline-block; width:12px; height:12px; border:1.5px solid; border-radius:3px; position:relative; margin-right:6px; vertical-align:middle; }
+    .dot::after { content:""; position:absolute; top:2px; left:2px; width:5px; height:5px; border-radius:50%; }
+    .dot.veg { border-color:#16a34a; } .dot.veg::after { background:#16a34a; }
+    .dot.non { border-color:#dc2626; } .dot.non::after { background:#dc2626; }
+
+    button { font-family:inherit; cursor:pointer; }
+    .side { display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
+    .heart { background:none; border:none; font-size:20px; padding:0; }
+    .add { background:#6D28D9; color:white; border:none; padding:8px 16px; border-radius:10px; }
+    .qty { display:flex; align-items:center; gap:10px; }
+    .qty button { background:var(--soft); color:#8B5CF6; border:none; width:30px; height:30px; border-radius:50%; font-size:18px; }
+
+    .box { background:var(--card); padding:16px; border-radius:16px; margin-top:8px; margin-bottom:12px; }
+    .box h3 { margin:0 0 12px; font-size:16px; }
+    .row { display:flex; justify-content:space-between; margin-bottom:8px; }
+    .row.big { font-size:20px; font-weight:bold; border-top:1px dashed var(--line); padding-top:10px; }
+    .coupon { display:flex; gap:8px; } .coupon .input { margin-bottom:6px; }
+    .coupon button { background:var(--soft); color:#8B5CF6; border:none; border-radius:12px; padding:0 16px; height:46px; }
+    .msg { font-size:13px; color:#16a34a; margin-bottom:10px; min-height:16px; }
+    .order-btn { background:#FBBF24; color:#1f1b2e; border:none; width:100%; padding:14px; border-radius:12px; font-size:16px; font-weight:bold; }
+    .clear-btn { background:none; border:none; color:#dc2626; width:100%; margin-top:10px; font-size:14px; }
+    .empty { text-align:center; color:var(--muted); padding:30px 0; }
+
+    /* ----- ORDERS LIST ----- */
+    .tabs { display:flex; background:var(--card); border-radius:14px; padding:4px; margin-bottom:14px; }
+    .tab { flex:1; background:none; border:none; padding:10px; border-radius:10px; color:var(--muted); font-size:14px; }
+    .tab.active { background:#6D28D9; color:white; font-weight:bold; }
+    .olist { display:flex; gap:12px; align-items:center; background:var(--card); padding:12px; border-radius:16px; margin-bottom:12px; cursor:pointer; box-shadow:0 2px 8px rgba(109,40,217,.08); }
+    .tokenbox { width:56px; height:56px; border-radius:14px; background:#6D28D9; color:#FBBF24; display:flex; flex-direction:column; align-items:center; justify-content:center; flex-shrink:0; }
+    .tokenbox small { font-size:9px; color:white; opacity:.8; } .tokenbox b { font-size:22px; line-height:1; }
+    .olist .mid { flex:1; min-width:0; }
+    .olist .mid .items { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:14px; margin-bottom:2px; }
+    .olist .mid small { color:var(--muted); }
+    .pill { font-size:12px; padding:4px 10px; border-radius:12px; font-weight:bold; white-space:nowrap; }
+    .pill.s0 { background:#e0e7ff; color:#3730a3; }
+    .pill.s1 { background:#fef3c7; color:#92400e; }
+    .pill.s2 { background:#dcfce7; color:#166534; }
+    .pill.s3 { background:#f1f5f9; color:#475569; }
+    .pill.sx { background:#fee2e2; color:#991b1b; }
+
+    /* ----- TRACK PAGE ----- */
+    .tcard { background:#6D28D9; color:white; border-radius:16px; padding:18px; text-align:center; margin-bottom:12px; }
+    .tcard .num { font-size:52px; font-weight:bold; color:#FBBF24; line-height:1.1; }
+    .tcard .eta { margin-top:8px; background:rgba(255,255,255,.15); display:inline-block; padding:6px 14px; border-radius:14px; font-size:14px; }
+    .timeline { padding:4px 0; }
+    .tl { display:flex; gap:14px; position:relative; padding-bottom:26px; }
+    .tl:last-child { padding-bottom:0; }
+    .tl::before { content:""; position:absolute; left:10px; top:22px; bottom:-2px; width:2px; background:var(--line); }
+    .tl:last-child::before { display:none; }
+    .tl.linedone::before { background:#6D28D9; }
+    .tl .pt { width:22px; height:22px; border-radius:50%; background:var(--line); flex-shrink:0; display:flex; align-items:center; justify-content:center; color:white; font-size:12px; z-index:1; }
+    .tl.done .pt { background:#6D28D9; }
+    .tl.current .pt { animation:pulse 1.5s infinite; }
+    .tl.cancelled .pt { background:#dc2626; }
+    @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(109,40,217,.5); } 100% { box-shadow:0 0 0 12px rgba(109,40,217,0); } }
+    .tl .txt { flex:1; }
+    .tl .txt b { display:block; } .tl .txt small { color:var(--muted); }
+    .tl:not(.done) .txt b { color:var(--muted); font-weight:normal; }
+    .tl .when { font-size:12px; color:var(--muted); white-space:nowrap; }
+    .stars { text-align:center; }
+    .star { background:none; border:none; font-size:28px; padding:0 3px; }
+    .reorder { background:var(--soft); color:#8B5CF6; border:none; padding:12px; border-radius:12px; width:100%; font-size:15px; margin-bottom:8px; }
+    .green-btn { background:#16a34a; color:white; border:none; padding:14px; border-radius:12px; width:100%; font-size:16px; font-weight:bold; margin-bottom:8px; }
+    .danger-btn { background:none; border:1px solid #dc2626; color:#dc2626; padding:12px; border-radius:12px; width:100%; font-size:15px; }
+
+    .avatar { width:72px; height:72px; border-radius:50%; background:#FBBF24; display:flex; align-items:center; justify-content:center; font-size:32px; font-weight:bold; color:#1f1b2e; margin:0 auto 10px; }
+    .stats { display:flex; gap:10px; margin:12px 0; }
+    .stat { flex:1; background:var(--card); border-radius:14px; padding:12px; text-align:center; }
+    .stat b { display:block; font-size:22px; color:#8B5CF6; }
+    .save-btn { background:#6D28D9; color:white; border:none; width:100%; padding:12px; border-radius:12px; font-size:16px; }
+
+    #cartbar { position:fixed; bottom:68px; left:50%; transform:translateX(-50%); width:calc(100% - 32px); max-width:398px; background:#FBBF24; color:#1f1b2e; border:none; border-radius:14px; padding:12px 16px; display:none; justify-content:space-between; font-weight:bold; box-shadow:0 4px 14px rgba(0,0,0,.2); z-index:5; }
+    #toast { position:fixed; bottom:130px; left:50%; transform:translateX(-50%); background:#1f1b2e; color:white; padding:10px 18px; border-radius:20px; font-size:14px; opacity:0; transition:opacity .3s; pointer-events:none; z-index:10; text-align:center; }
+    #toast.show { opacity:1; }
+
+    nav { position:fixed; bottom:0; left:0; right:0; background:var(--card); border-top:1px solid var(--line); display:flex; justify-content:center; z-index:6; }
+    nav .bar { display:flex; width:100%; max-width:430px; }
+    nav button { flex:1; background:none; border:none; padding:10px 0; font-size:11px; color:var(--muted); position:relative; }
+    nav button span { display:block; font-size:21px; }
+    nav button.active { color:#8B5CF6; font-weight:bold; }
+    .badge { position:absolute; top:4px; right:22%; background:#FBBF24; color:#1f1b2e; border-radius:10px; font-size:11px; padding:1px 6px; display:none; font-style:normal; }
+  </style>
+</head>
+<body>
+  <div id="app">
+
+    <!-- HOME -->
+    <div class="page active" id="home">
+      <div class="header"><h1 id="greeting">Hello 👋</h1><p>Skip the canteen queue!</p></div>
+      <div class="banner" id="banner" onclick="useOffer()"></div>
+      <div class="dots" id="dots"></div>
+      <h2>Categories</h2>
+      <div class="chips" id="homeChips"></div>
+      <div id="favSection"></div>
+      <h2>Popular today 🔥</h2>
+      <div id="popular"></div>
+    </div>
+
+    <!-- MENU -->
+    <div class="page" id="menu">
+      <div class="header"><h1>Menu 🍔</h1><p>Pick your favourites</p></div>
+      <input class="search" id="search" placeholder="Search food..." oninput="renderMenu()">
+      <div class="chips" id="menuChips" style="margin-bottom:12px"></div>
+      <div class="filters">
+        <label><input type="checkbox" id="vegOnly" onchange="renderMenu()"> 🟢 Veg only</label>
+        <select id="sort" onchange="renderMenu()">
+          <option value="none">Sort: Default</option>
+          <option value="low">Price: Low to High</option>
+          <option value="high">Price: High to Low</option>
+        </select>
+      </div>
+      <div id="menuList"></div>
+    </div>
+
+    <!-- CART -->
+    <div class="page" id="cart">
+      <div class="header"><h1>Your Cart 🛒</h1><p>Review your order</p></div>
+      <div id="cartList"></div>
+      <div class="box" id="totalBox">
+        <div class="coupon">
+          <input class="input" id="couponInput" placeholder="Coupon code">
+          <button onclick="applyCoupon()">Apply</button>
+        </div>
+        <div class="msg" id="couponMsg"></div>
+        <input class="input" id="note" placeholder="📝 Special instructions (optional)">
+        <div class="row"><span>Subtotal</span><span>₹<span id="subtotal">0</span></span></div>
+        <div class="row"><span>Discount</span><span>− ₹<span id="discount">0</span></span></div>
+        <div class="row big"><span>Total</span><span>₹<span id="total">0</span></span></div>
+        <button class="order-btn" onclick="placeOrder()">Place Order</button>
+        <button class="clear-btn" onclick="clearCart()">Clear cart</button>
+      </div>
+    </div>
+
+    <!-- ORDERS LIST -->
+    <div class="page" id="orders">
+      <div class="header"><h1>My Orders 🧾</h1><p>Tap an order to track it</p></div>
+      <div class="tabs" id="tabs"></div>
+      <div id="orderList"></div>
+    </div>
+
+    <!-- TRACK ORDER -->
+    <div class="page" id="track">
+      <div class="header"><button class="back" onclick="show('orders')">← Orders</button><h1>Track order 📍</h1></div>
+      <div id="trackBody"></div>
+    </div>
+
+    <!-- PROFILE -->
+    <div class="page" id="profile">
+      <div class="header"><h1>My Profile 👤</h1><p>Make CampusBite yours</p></div>
+      <div class="avatar" id="avatar">?</div>
+      <input class="input" id="nameInput" placeholder="Your name">
+      <button class="save-btn" onclick="saveName()">Save name</button>
+      <div class="stats" id="stats"></div>
+      <div class="box">
+        <label class="row"><span>🌙 Dark mode</span><input type="checkbox" id="darkToggle" onchange="toggleDark(this.checked)"></label>
+        <button class="clear-btn" onclick="resetAll()">Reset all data</button>
+      </div>
+    </div>
+
+  </div>
+
+  <button id="cartbar" onclick="show('cart')"><span id="cartbarText"></span><span>View cart →</span></button>
+  <div id="toast"></div>
+
+  <nav>
+    <div class="bar">
+      <button id="nav-home" class="active" onclick="show('home')"><span>🏠</span>Home</button>
+      <button id="nav-menu" onclick="show('menu')"><span>🍽️</span>Menu</button>
+      <button id="nav-cart" onclick="show('cart')"><span>🛒</span>Cart<i class="badge" id="badge">0</i></button>
+      <button id="nav-orders" onclick="show('orders')"><span>🧾</span>Orders</button>
+      <button id="nav-profile" onclick="show('profile')"><span>👤</span>Profile</button>
+    </div>
+  </nav>
+
+  <script>
+    // ---------- DATA ----------
+    // To add a photo to any item, add:  img: "images/yourfile.jpg"
+    const items = [
+      { id: 1,  name: "Samosa",          price: 15, category: "Snacks", veg: true,  emoji: "🥟", img: "images/samosa.jpg", popular: true },
+      { id: 2,  name: "Veg Puff",        price: 20, category: "Snacks", veg: true,  emoji: "🥐", img: "images/puff.jpg", popular: true },
+      { id: 3,  name: "Egg Puff",        price: 25, category: "Snacks", veg: false, emoji: "🥚" },
+      { id: 4,  name: "French Fries",    price: 40, category: "Snacks", veg: true,  emoji: "🍟", popular: true },
+      { id: 5,  name: "Veg Sandwich",    price: 35, category: "Snacks", veg: true,  emoji: "🥪" },
+      { id: 6,  name: "Bread Omelette",  price: 30, category: "Snacks", veg: false, emoji: "🍳" },
+      { id: 7,  name: "Mini Pizza",      price: 50, category: "Snacks", veg: true,  emoji: "🍕" },
+      { id: 8,  name: "Veg Burger",      price: 45, category: "Snacks", veg: true,  emoji: "🍔" },
+      { id: 9,  name: "Masala Dosa",     price: 40, category: "Meals", veg: true,  emoji: "🥞", popular: true },
+      { id: 10, name: "Idly (2 pcs)",    price: 20, category: "Meals", veg: true,  emoji: "🍘" },
+      { id: 11, name: "Parotta (2 pcs)", price: 30, category: "Meals", veg: true,  emoji: "🫓" },
+      { id: 12, name: "Veg Fried Rice",  price: 60, category: "Meals", veg: true,  emoji: "🍚" },
+      { id: 13, name: "Chicken Fried Rice", price: 80, category: "Meals", veg: false, emoji: "🍛" },
+      { id: 14, name: "Veg Noodles",     price: 55, category: "Meals", veg: true,  emoji: "🍜" },
+      { id: 15, name: "Chicken Biryani", price: 90, category: "Meals", veg: false, emoji: "🍗", popular: true },
+      { id: 16, name: "Tea",             price: 12, category: "Drinks", veg: true, emoji: "☕", img: "images/tea.jpg" },
+      { id: 17, name: "Coffee",          price: 15, category: "Drinks", veg: true, emoji: "☕" },
+      { id: 18, name: "Cold Coffee",     price: 40, category: "Drinks", veg: true, emoji: "🧋", popular: true },
+      { id: 19, name: "Lemon Juice",     price: 20, category: "Drinks", veg: true, emoji: "🍋" },
+      { id: 20, name: "Badam Milk",      price: 25, category: "Drinks", veg: true, emoji: "🥛" },
+      { id: 21, name: "Milkshake",       price: 50, category: "Drinks", veg: true, emoji: "🥤" },
+      { id: 22, name: "Soft Drink",      price: 20, category: "Drinks", veg: true, emoji: "🥤" },
+      { id: 23, name: "Vanilla Cup",     price: 25, category: "Ice Cream", veg: true, emoji: "🍨" },
+      { id: 24, name: "Chocolate Cone",  price: 30, category: "Ice Cream", veg: true, emoji: "🍦", popular: true },
+      { id: 25, name: "Butterscotch",    price: 35, category: "Ice Cream", veg: true, emoji: "🍨" },
+      { id: 26, name: "Kulfi",           price: 25, category: "Ice Cream", veg: true, emoji: "🍧" },
+      { id: 27, name: "Dairy Milk",      price: 20, category: "Chocolates", veg: true, emoji: "🍫" },
+      { id: 28, name: "KitKat",          price: 20, category: "Chocolates", veg: true, emoji: "🍫" },
+      { id: 29, name: "5 Star",          price: 10, category: "Chocolates", veg: true, emoji: "🍫" },
+      { id: 30, name: "Munch",           price: 10, category: "Chocolates", veg: true, emoji: "🍫" },
+      { id: 31, name: "Plum Cake",       price: 15, category: "Sweets", veg: true, emoji: "🍰", img: "images/plumcake.jpg" },
+      { id: 32, name: "Brownie",         price: 40, category: "Sweets", veg: true, emoji: "🍫" },
+      { id: 33, name: "Gulab Jamun",     price: 20, category: "Sweets", veg: true, emoji: "🍮" },
+      { id: 34, name: "Donut",           price: 30, category: "Sweets", veg: true, emoji: "🍩" }
+    ];
+    const categories = ["All", "Snacks", "Meals", "Drinks", "Ice Cream", "Chocolates", "Sweets"];
+
+    const coupons = {
+      CAMPUS10: { type: "pct",  value: 10, min: 0 },
+      SAVE20:   { type: "flat", value: 20, min: 100 }
+    };
+    const offers = [
+      { title: "🎉 10% off your order", sub: "Tap to save code CAMPUS10", code: "CAMPUS10" },
+      { title: "💸 Flat ₹20 off",       sub: "On orders above ₹100 · SAVE20", code: "SAVE20" },
+      { title: "🔥 Fresh snacks daily", sub: "Straight from the canteen kitchen", code: "" }
+    ];
+
+    // Order stages. Demo timing: Preparing after 8 sec, Ready after 30 sec.
+    const stages = [
+      { title: "Order placed",     desc: "We've received your order" },
+      { title: "Preparing",        desc: "The canteen is making your food" },
+      { title: "Ready for pickup", desc: "Show your token at the counter" },
+      { title: "Collected",        desc: "Enjoy your meal!" }
+    ];
+    const PREP_MS = 8000, READY_MS = 30000;
+
+    // ---------- SAVED DATA ----------
+    function load(key, fallback) {
+      try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (e) { return fallback; }
+    }
+    function save(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+    }
+
+    let cart = load("cart", {});
+    let orders = load("orders", []);
+    let favs = load("favs", []);
+    let profile = load("profile", { name: "", dark: false });
+    let coupon = load("coupon", "");
+    let tokenCounter = load("tokenCounter", 0);
+    let category = "All";
+    let offerIndex = 0;
+    let currentPage = "home";
+    let ordersTab = "active";
+    let trackId = null;
+
+    // Make orders from older versions work with the new design
+    function normalizeOrders() {
+      orders.forEach((o, i) => {
+        if (!o.id) o.id = (o.placedAt || Date.now()) + i;
+        if (!o.placedAt) o.placedAt = Date.now() - 60000;
+        if (!o.lines) {
+          o.lines = [];
+          if (o.items) {
+            for (let k in o.items) {
+              const it = items.find(x => x.id === Number(k));
+              if (it) o.lines.push({ id: it.id, name: it.name, price: it.price, qty: o.items[k] });
+            }
+          }
+        }
+        if (o.subtotal === undefined) o.subtotal = o.total;
+        if (o.discount === undefined) o.discount = 0;
+        if (o.notified === undefined) o.notified = true;
+      });
+      save("orders", orders);
+    }
+    normalizeOrders();
+
+    // ---------- HELPERS ----------
+    function esc(text) {
+      return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function toast(text) {
+      const t = document.getElementById("toast");
+      t.textContent = text;
+      t.classList.add("show");
+      clearTimeout(toast.timer);
+      toast.timer = setTimeout(() => t.classList.remove("show"), 2200);
+    }
+
+    function clock(ms) {
+      return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function show(page) {
+      currentPage = page;
+      document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+      document.getElementById(page).classList.add("active");
+      const navPage = page === "track" ? "orders" : page;
+      document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+      document.getElementById("nav-" + navPage).classList.add("active");
+      if (page === "profile") renderProfile();
+      if (page === "orders") renderOrders();
+      if (page === "track") renderTrack();
+      updateBadge();
+      window.scrollTo(0, 0);
+    }
+
+    function picture(item) {
+      if (!item.img) return `<div class="ph">${item.emoji}</div>`;
+      return `<img src="${item.img}" alt="${item.name}"
+              onerror="this.outerHTML='<div class=&quot;ph&quot;>${item.emoji}</div>'">`;
+    }
+
+    function vegDot(item) { return `<span class="dot ${item.veg ? "veg" : "non"}"></span>`; }
+
+    function foodCard(item) {
+      const heart = favs.includes(item.id) ? "❤️" : "🤍";
+      return `<div class="card">
+        ${picture(item)}
+        <div class="info">
+          <b>${vegDot(item)}${item.name}</b>
+          <span class="tag">${item.category}</span><br>
+          <span>₹${item.price}</span>
+        </div>
+        <div class="side">
+          <button class="heart" onclick="toggleFav(${item.id})">${heart}</button>
+          <button class="add" onclick="changeQty(${item.id}, 1)">Add</button>
+        </div>
+      </div>`;
+    }
+
+    function chipsHTML(onclickName) {
+      return categories.map(c =>
+        `<button class="chip ${c === category ? "active" : ""}" onclick="${onclickName}('${c}')">${c}</button>`
+      ).join("");
+    }
+
+    // ---------- FAVOURITES ----------
+    function toggleFav(id) {
+      if (favs.includes(id)) favs = favs.filter(f => f !== id);
+      else favs.push(id);
+      save("favs", favs);
+      renderHome();
+      renderMenu();
+    }
+
+    // ---------- HOME ----------
+    function renderHome() {
+      const hour = new Date().getHours();
+      const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+      const name = profile.name ? ", " + esc(profile.name) : "";
+      document.getElementById("greeting").innerHTML = greet + name + " 👋";
+      document.getElementById("homeChips").innerHTML = chipsHTML("pickCategoryFromHome");
+
+      const favItems = items.filter(i => favs.includes(i.id));
+      document.getElementById("favSection").innerHTML =
+        favItems.length ? `<h2>Your favourites ❤️</h2>` + favItems.map(foodCard).join("") : "";
+      document.getElementById("popular").innerHTML = items.filter(i => i.popular).map(foodCard).join("");
+    }
+
+    function renderBanner() {
+      const o = offers[offerIndex];
+      document.getElementById("banner").innerHTML = `<b>${o.title}</b><small>${o.sub}</small>`;
+      document.getElementById("dots").innerHTML =
+        offers.map((_, i) => `<i class="${i === offerIndex ? "on" : ""}"></i>`).join("");
+    }
+
+    function useOffer() {
+      const o = offers[offerIndex];
+      if (!o.code) return;
+      coupon = o.code;
+      save("coupon", coupon);
+      renderCart();
+      toast("Coupon " + o.code + " saved 🎉");
+    }
+
+    function pickCategoryFromHome(c) {
+      category = c;
+      renderHome(); renderMenu();
+      show("menu");
+    }
+
+    // ---------- MENU ----------
+    function pickCategory(c) {
+      category = c;
+      renderHome(); renderMenu();
+    }
+
+    function renderMenu() {
+      document.getElementById("menuChips").innerHTML = chipsHTML("pickCategory");
+      const text = document.getElementById("search").value.toLowerCase();
+      const vegOnly = document.getElementById("vegOnly").checked;
+      const sort = document.getElementById("sort").value;
+
+      let list = items.filter(i =>
+        (category === "All" || i.category === category) &&
+        i.name.toLowerCase().includes(text) &&
+        (!vegOnly || i.veg)
+      );
+      if (sort === "low") list.sort((a, b) => a.price - b.price);
+      if (sort === "high") list.sort((a, b) => b.price - a.price);
+
+      document.getElementById("menuList").innerHTML =
+        list.length ? list.map(foodCard).join("") : `<div class="empty">No food found 😕</div>`;
+    }
+
+    // ---------- CART ----------
+    function changeQty(id, change) {
+      cart[id] = (cart[id] || 0) + change;
+      if (cart[id] <= 0) delete cart[id];
+      save("cart", cart);
+      if (change > 0) toast(items.find(i => i.id === id).name + " added 🛒");
+      renderCart();
+      updateBadge();
+    }
+
+    function clearCart() {
+      cart = {};
+      save("cart", cart);
+      renderCart();
+      updateBadge();
+    }
+
+    function calcDiscount(subtotal) {
+      if (!coupon || !coupons[coupon]) return { amount: 0, msg: "" };
+      const c = coupons[coupon];
+      if (subtotal < c.min) return { amount: 0, msg: "Add ₹" + (c.min - subtotal) + " more to use " + coupon };
+      const amount = c.type === "pct" ? Math.round(subtotal * c.value / 100) : c.value;
+      return { amount: Math.min(amount, subtotal), msg: "✅ " + coupon + " applied" };
+    }
+
+    function applyCoupon() {
+      const code = document.getElementById("couponInput").value.trim().toUpperCase();
+      if (!coupons[code]) {
+        document.getElementById("couponMsg").style.color = "#dc2626";
+        document.getElementById("couponMsg").textContent = "❌ Invalid coupon code";
+        return;
+      }
+      coupon = code;
+      save("coupon", coupon);
+      renderCart();
+    }
+
+    function cartSubtotal() {
+      let subtotal = 0;
+      for (let id in cart) {
+        const item = items.find(i => i.id === Number(id));
+        if (item) subtotal += item.price * cart[id];
+      }
+      return subtotal;
+    }
+
+    function renderCart() {
+      let html = "";
+      for (let id in cart) {
+        const item = items.find(i => i.id === Number(id));
+        if (!item) continue;
+        const qty = cart[id];
+        html += `<div class="card">
+          ${picture(item)}
+          <div class="info"><b>${vegDot(item)}${item.name}</b><span>₹${item.price * qty}</span></div>
+          <div class="qty">
+            <button onclick="changeQty(${item.id}, -1)">−</button>
+            <b>${qty}</b>
+            <button onclick="changeQty(${item.id}, 1)">+</button>
+          </div>
+        </div>`;
+      }
+
+      const subtotal = cartSubtotal();
+      const empty = Object.keys(cart).length === 0;
+      document.getElementById("cartList").innerHTML =
+        empty ? `<div class="empty">Your cart is empty 🛒<br>Add something tasty!</div>` : html;
+      document.getElementById("totalBox").style.display = empty ? "none" : "block";
+
+      const d = calcDiscount(subtotal);
+      document.getElementById("subtotal").textContent = subtotal;
+      document.getElementById("discount").textContent = d.amount;
+      document.getElementById("total").textContent = subtotal - d.amount;
+      const msg = document.getElementById("couponMsg");
+      msg.style.color = d.amount > 0 ? "#16a34a" : "#d97706";
+      msg.textContent = d.msg;
+      if (coupon) document.getElementById("couponInput").value = coupon;
+    }
+
+    function updateBadge() {
+      let count = 0;
+      for (let id in cart) count += cart[id];
+      const badge = document.getElementById("badge");
+      badge.textContent = count;
+      badge.style.display = count > 0 ? "inline-block" : "none";
+
+      // floating cart bar
+      const bar = document.getElementById("cartbar");
+      const showBar = count > 0 && (currentPage === "home" || currentPage === "menu");
+      bar.style.display = showBar ? "flex" : "none";
+      document.getElementById("cartbarText").textContent =
+        "🛒 " + count + (count === 1 ? " item" : " items") + " · ₹" + cartSubtotal();
+    }
+
+    // ---------- ORDERS ----------
+    function placeOrder() {
+      if (Object.keys(cart).length === 0) return;
+
+      const lines = [];
+      for (let id in cart) {
+        const item = items.find(i => i.id === Number(id));
+        if (item) lines.push({ id: item.id, name: item.name, price: item.price, qty: cart[id] });
+      }
+      const subtotal = cartSubtotal();
+      const d = calcDiscount(subtotal);
+
+      tokenCounter++;
+      save("tokenCounter", tokenCounter);
+
+      const now = Date.now();
+      orders.unshift({
+        id: now,
+        token: tokenCounter,
+        lines: lines,
+        summary: lines.map(l => l.name + " x" + l.qty).join(", "),
+        note: document.getElementById("note").value.trim(),
+        subtotal: subtotal,
+        discount: d.amount,
+        coupon: d.amount > 0 ? coupon : "",
+        total: subtotal - d.amount,
+        time: new Date(now).toLocaleString(),
+        placedAt: now,
+        collectedAt: 0,
+        cancelled: false,
+        notified: false,
+        rating: 0
+      });
+      save("orders", orders);
+
+      cart = {}; coupon = "";
+      save("cart", cart); save("coupon", coupon);
+      document.getElementById("note").value = "";
+      document.getElementById("couponInput").value = "";
+      renderCart();
+      toast("Order placed! 🎉");
+      openTrack(now);
+    }
+
+    // -1 cancelled, 0 placed, 1 preparing, 2 ready, 3 collected
+    function statusOf(o) {
+      if (o.cancelled) return -1;
+      if (o.collectedAt) return 3;
+      const ms = Date.now() - o.placedAt;
+      return ms < PREP_MS ? 0 : ms < READY_MS ? 1 : 2;
+    }
+
+    function findOrder(id) { return orders.find(o => o.id === id); }
+
+    function reorder(id) {
+      const o = findOrder(id);
+      if (!o) return;
+      cart = {};
+      o.lines.forEach(l => { cart[l.id] = l.qty; });
+      save("cart", cart);
+      renderCart();
+      toast("Items added to your cart 🛒");
+      show("cart");
+    }
+
+    function cancelOrder(id) {
+      const o = findOrder(id);
+      if (!o || statusOf(o) !== 0) { toast("Too late, it's already being prepared"); return; }
+      if (!confirm("Cancel this order?")) return;
+      o.cancelled = true;
+      o.cancelledAt = Date.now();
+      save("orders", orders);
+      renderTrack();
+      toast("Order cancelled");
+    }
+
+    function collectOrder(id) {
+      const o = findOrder(id);
+      if (!o) return;
+      o.collectedAt = Date.now();
+      save("orders", orders);
+      renderTrack();
+      toast("Enjoy your meal! 😋");
+    }
+
+    function rate(id, stars) {
+      const o = findOrder(id);
+      if (!o) return;
+      o.rating = stars;
+      save("orders", orders);
+      renderTrack();
+      toast("Thanks for rating! ⭐");
+    }
+
+    function switchTab(tab) {
+      ordersTab = tab;
+      renderOrders();
+    }
+
+    function openTrack(id) {
+      trackId = id;
+      show("track");
+    }
+
+    const pillText = { "-1": "Cancelled", 0: "Placed", 1: "Preparing", 2: "Ready", 3: "Collected" };
+    function pillClass(s) { return s === -1 ? "sx" : "s" + s; }
+
+    function renderOrders() {
+      const active = orders.filter(o => { const s = statusOf(o); return s >= 0 && s < 3; });
+      const past = orders.filter(o => { const s = statusOf(o); return s === -1 || s === 3; });
+
+      document.getElementById("tabs").innerHTML =
+        `<button class="tab ${ordersTab === "active" ? "active" : ""}" onclick="switchTab('active')">Active (${active.length})</button>
+         <button class="tab ${ordersTab === "past" ? "active" : ""}" onclick="switchTab('past')">Past (${past.length})</button>`;
+
+      const list = ordersTab === "active" ? active : past;
+      document.getElementById("orderList").innerHTML = list.length
+        ? list.map(o => {
+            const s = statusOf(o);
+            return `<div class="olist" onclick="openTrack(${o.id})">
+              <div class="tokenbox"><small>TOKEN</small><b>${o.token}</b></div>
+              <div class="mid">
+                <div class="items">${esc(o.summary)}</div>
+                <small>₹${o.total} · ${clock(o.placedAt)}</small>
+              </div>
+              <span class="pill ${pillClass(s)}">${pillText[s]}</span>
+            </div>`;
+          }).join("")
+        : `<div class="empty">${ordersTab === "active" ? "No active orders 🍽️<br>Hungry? Order something!" : "No past orders yet 🧾"}</div>`;
+    }
+
+    function renderTrack() {
+      const o = findOrder(trackId);
+      const box = document.getElementById("trackBody");
+      if (!o) { box.innerHTML = `<div class="empty">Order not found</div>`; return; }
+
+      const s = statusOf(o);
+      let top = "";
+      let steps = "";
+
+      if (s === -1) {
+        top = `<div class="tcard"><small>TOKEN</small><div class="num">${o.token}</div><b>❌ Order cancelled</b></div>`;
+        steps = `
+          <div class="tl done linedone"><div class="pt">✓</div><div class="txt"><b>Order placed</b><small>${stages[0].desc}</small></div><div class="when">${clock(o.placedAt)}</div></div>
+          <div class="tl cancelled"><div class="pt">✕</div><div class="txt"><b style="color:#dc2626">Cancelled</b><small>You cancelled this order</small></div><div class="when">${clock(o.cancelledAt || o.placedAt)}</div></div>`;
+      } else {
+        const label = ["📩 Order received", "👨‍🍳 Being prepared", "🎉 Ready! Collect at the counter", "✅ Collected"][s];
+        let eta = "";
+        if (s < 2) {
+          const left = Math.max(0, Math.ceil((o.placedAt + READY_MS - Date.now()) / 1000));
+          eta = `<div class="eta">⏱️ Ready in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}</div>`;
+        }
+        top = `<div class="tcard"><small>YOUR TOKEN</small><div class="num">${o.token}</div><b>${label}</b><br>${eta}</div>`;
+
+        const times = [o.placedAt, o.placedAt + PREP_MS, o.placedAt + READY_MS, o.collectedAt];
+        steps = stages.map((st, k) => {
+          const done = k <= s;
+          const next = k + 1 <= s;
+          return `<div class="tl ${done ? "done" : ""} ${next ? "linedone" : ""} ${k === s && s < 3 ? "current" : ""}">
+            <div class="pt">${done ? "✓" : ""}</div>
+            <div class="txt"><b>${st.title}</b><small>${st.desc}</small></div>
+            <div class="when">${done && times[k] ? clock(times[k]) : ""}</div>
+          </div>`;
+        }).join("");
+      }
+
+      const bill = `<div class="box">
+        <h3>🧾 Order details</h3>
+        ${o.lines.map(l => `<div class="row"><span>${esc(l.name)} × ${l.qty}</span><span>₹${l.price * l.qty}</span></div>`).join("")}
+        ${o.note ? `<div class="row"><span>📝 ${esc(o.note)}</span><span></span></div>` : ""}
+        <div class="row" style="border-top:1px dashed var(--line);padding-top:8px"><span>Subtotal</span><span>₹${o.subtotal}</span></div>
+        ${o.discount ? `<div class="row" style="color:#16a34a"><span>Discount ${o.coupon ? "(" + esc(o.coupon) + ")" : ""}</span><span>− ₹${o.discount}</span></div>` : ""}
+        <div class="row big"><span>${s === 3 ? "Paid" : "Pay at counter"}</span><span>₹${o.total}</span></div>
+        <small style="color:var(--muted)">${o.time}</small>
+      </div>`;
+
+      let actions = "";
+      if (s === 0) actions += `<button class="danger-btn" onclick="cancelOrder(${o.id})">Cancel order</button>`;
+      if (s === 2) actions += `<button class="green-btn" onclick="collectOrder(${o.id})">✅ I've collected my order</button>`;
+      if (s === 2 || s === 3) {
+        actions += `<div class="box stars"><b>Rate your order</b><br>${[1, 2, 3, 4, 5].map(n =>
+          `<button class="star" onclick="rate(${o.id}, ${n})">${o.rating >= n ? "⭐" : "☆"}</button>`).join("")}</div>`;
+      }
+      if (s === 3 || s === -1) actions += `<button class="reorder" onclick="reorder(${o.id})">🔁 Order again</button>`;
+
+      box.innerHTML = top + `<div class="box"><h3>Order status</h3><div class="timeline">${steps}</div></div>` + bill + actions;
+    }
+
+    // Pop-up when an order becomes Ready
+    function checkReady() {
+      let changed = false;
+      orders.forEach(o => {
+        if (!o.notified && statusOf(o) >= 2) {
+          o.notified = true;
+          changed = true;
+          toast("🎉 Token " + o.token + " is ready! Collect it at the counter");
+        }
+      });
+      if (changed) save("orders", orders);
+    }
+
+    // ---------- PROFILE ----------
+    function saveName() {
+      profile.name = document.getElementById("nameInput").value.trim();
+      save("profile", profile);
+      renderHome(); renderProfile();
+      toast("Saved ✅");
+    }
+
+    function toggleDark(on) {
+      profile.dark = on;
+      save("profile", profile);
+      document.body.classList.toggle("dark", on);
+    }
+
+    function renderProfile() {
+      document.getElementById("nameInput").value = profile.name;
+      document.getElementById("avatar").textContent = profile.name ? profile.name[0].toUpperCase() : "?";
+      document.getElementById("darkToggle").checked = profile.dark;
+      const real = orders.filter(o => !o.cancelled);
+      const spent = real.reduce((sum, o) => sum + o.total, 0);
+      document.getElementById("stats").innerHTML =
+        `<div class="stat"><b>${real.length}</b>Orders</div>
+         <div class="stat"><b>₹${spent}</b>Spent</div>
+         <div class="stat"><b>${favs.length}</b>Favourites</div>`;
+    }
+
+    function resetAll() {
+      if (confirm("Delete your cart, orders and favourites?")) {
+        try { localStorage.clear(); } catch (e) {}
+        location.reload();
+      }
+    }
+
+    // ---------- START ----------
+    document.body.classList.toggle("dark", profile.dark);
+    renderHome(); renderMenu(); renderCart(); renderOrders(); updateBadge(); renderBanner();
+    setInterval(() => { offerIndex = (offerIndex + 1) % offers.length; renderBanner(); }, 3500);
+    setInterval(() => {
+      checkReady();
+      if (currentPage === "track") renderTrack();
+      if (currentPage === "orders") renderOrders();
+    }, 1000);
+  </script>
+</body>
+</html>
