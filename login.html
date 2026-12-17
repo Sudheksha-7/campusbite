@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CampusBite · Login</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: sans-serif; background: #F5F3FF; color: #1f1b2e; }
+    .wrap { max-width: 430px; margin: auto; min-height: 100vh; }
+    .top { background: #6D28D9; color: white; padding: 50px 24px 40px; border-radius: 0 0 28px 28px; text-align: center; }
+    .top h1 { margin: 0 0 6px; font-size: 30px; }
+    .top p { margin: 0; opacity: .9; }
+    .box { background: white; margin: -20px 16px 0; padding: 20px; border-radius: 18px; box-shadow: 0 4px 16px rgba(109,40,217,.15); }
+    .tabs { display: flex; background: #ede9fe; border-radius: 12px; padding: 4px; margin-bottom: 16px; }
+    .tabs button { flex: 1; border: none; background: none; padding: 10px; border-radius: 9px; color: #6D28D9; font-size: 15px; cursor: pointer; }
+    .tabs button.active { background: #6D28D9; color: white; font-weight: bold; }
+    input { width: 100%; padding: 12px; border: 1px solid #ddd6fe; border-radius: 12px; font-size: 16px; margin-bottom: 12px; font-family: inherit; }
+    .go { width: 100%; background: #FBBF24; border: none; padding: 14px; border-radius: 12px; font-size: 16px; font-weight: bold; cursor: pointer; }
+    #error { color: #dc2626; font-size: 14px; min-height: 20px; margin-bottom: 8px; }
+    .pw { position: relative; }
+    .pw input { padding-right: 46px; }
+    .eye { position: absolute; right: 10px; top: 8px; background: none; border: none; font-size: 20px; cursor: pointer; padding: 4px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top"><h1>CampusBite 🍔</h1><p>Skip the canteen queue!</p></div>
+    <div class="box">
+      <div class="tabs">
+        <button id="tabLogin" class="active" onclick="setMode('login')">Log in</button>
+        <button id="tabSignup" onclick="setMode('signup')">Sign up</button>
+      </div>
+      <input id="name" placeholder="Your name" style="display:none">
+      <input id="email" type="email" placeholder="Email">
+      <div class="pw">
+        <input id="password" type="password" placeholder="Password (min 6 characters)">
+        <button type="button" class="eye" id="eyeBtn" onclick="togglePassword()">👁️</button>
+      </div>
+      <div id="error"></div>
+      <button class="go" id="goBtn" onclick="submitForm()">Log in</button>
+    </div>
+  </div>
+
+  <script>
+    let mode = "login";
+
+    function setMode(m) {
+      mode = m;
+      document.getElementById("name").style.display = m === "signup" ? "block" : "none";
+      document.getElementById("tabLogin").classList.toggle("active", m === "login");
+      document.getElementById("tabSignup").classList.toggle("active", m === "signup");
+      document.getElementById("goBtn").textContent = m === "signup" ? "Create account" : "Log in";
+      document.getElementById("error").textContent = "";
+    }
+
+    async function submitForm() {
+      const body = {
+        name: document.getElementById("name").value,
+        email: document.getElementById("email").value,
+        password: document.getElementById("password").value
+      };
+      try {
+        const res = await fetch("/api/" + mode, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          document.getElementById("error").textContent = data.error || "Something went wrong";
+          return;
+        }
+        location.href = "/";
+      } catch (e) {
+        document.getElementById("error").textContent = "Can't reach the server. Is it running?";
+      }
+    }
+
+    function togglePassword() {
+      const box = document.getElementById("password");
+      const showing = box.type === "text";
+      box.type = showing ? "password" : "text";
+      document.getElementById("eyeBtn").textContent = showing ? "👁️" : "🙈";
+    }
+
+    document.addEventListener("keydown", e => { if (e.key === "Enter") submitForm(); });
+  </script>
+</body>
+</html>

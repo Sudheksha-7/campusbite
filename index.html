@@ -47,6 +47,7 @@
     .side { display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
     .heart { background:none; border:none; font-size:20px; padding:0; }
     .add { background:#6D28D9; color:white; border:none; padding:8px 16px; border-radius:10px; }
+    .add:disabled { background:#9ca3af; cursor:not-allowed; }
     .qty { display:flex; align-items:center; gap:10px; }
     .qty button { background:var(--soft); color:#8B5CF6; border:none; width:30px; height:30px; border-radius:50%; font-size:18px; }
 
@@ -119,6 +120,11 @@
     nav button span { display:block; font-size:21px; }
     nav button.active { color:#8B5CF6; font-weight:bold; }
     .badge { position:absolute; top:4px; right:22%; background:#FBBF24; color:#1f1b2e; border-radius:10px; font-size:11px; padding:1px 6px; display:none; font-style:normal; }
+
+    @media (min-width: 800px) {
+      body { background: #E4DEFA; }
+      #app { background: var(--bg); box-shadow: 0 0 40px rgba(109,40,217,.25); }
+    }
   </style>
 </head>
 <body>
@@ -166,6 +172,9 @@
         <div class="row"><span>Subtotal</span><span>₹<span id="subtotal">0</span></span></div>
         <div class="row"><span>Discount</span><span>− ₹<span id="discount">0</span></span></div>
         <div class="row big"><span>Total</span><span>₹<span id="total">0</span></span></div>
+        <div class="row"><b>Payment</b></div>
+        <label class="row" style="justify-content:flex-start;gap:8px"><input type="radio" name="pay" value="counter" checked> 💵 Pay at counter</label>
+        <label class="row" style="justify-content:flex-start;gap:8px"><input type="radio" name="pay" value="upi"> 📱 Pay by UPI (scan QR)</label>
         <button class="order-btn" onclick="placeOrder()">Place Order</button>
         <button class="clear-btn" onclick="clearCart()">Clear cart</button>
       </div>
@@ -193,7 +202,8 @@
       <div class="stats" id="stats"></div>
       <div class="box">
         <label class="row"><span>🌙 Dark mode</span><input type="checkbox" id="darkToggle" onchange="toggleDark(this.checked)"></label>
-        <button class="clear-btn" onclick="resetAll()">Reset all data</button>
+        <button class="save-btn" onclick="logout()">Log out</button>
+        <button class="clear-btn" onclick="resetAll()">Clear cart &amp; favourites</button>
       </div>
     </div>
 
@@ -214,8 +224,8 @@
 
   <script>
     // ---------- DATA ----------
-    // To add a photo to any item, add:  img: "images/yourfile.jpg"
-    const items = [
+    // This built-in list is only a backup. The real menu comes from the database.
+    const fallbackItems = [
       { id: 1,  name: "Samosa",          price: 15, category: "Snacks", veg: true,  emoji: "🥟", img: "images/samosa.jpg", popular: true },
       { id: 2,  name: "Veg Puff",        price: 20, category: "Snacks", veg: true,  emoji: "🥐", img: "images/puff.jpg", popular: true },
       { id: 3,  name: "Egg Puff",        price: 25, category: "Snacks", veg: false, emoji: "🥚" },
@@ -251,8 +261,11 @@
       { id: 33, name: "Gulab Jamun",     price: 20, category: "Sweets", veg: true, emoji: "🍮" },
       { id: 34, name: "Donut",           price: 30, category: "Sweets", veg: true, emoji: "🍩" }
     ];
+    let items = fallbackItems;
+
     const categories = ["All", "Snacks", "Meals", "Drinks", "Ice Cream", "Chocolates", "Sweets"];
 
+    // The server checks coupons again when you place the order
     const coupons = {
       CAMPUS10: { type: "pct",  value: 10, min: 0 },
       SAVE20:   { type: "flat", value: 20, min: 100 }
@@ -263,56 +276,36 @@
       { title: "🔥 Fresh snacks daily", sub: "Straight from the canteen kitchen", code: "" }
     ];
 
-    // Order stages. Demo timing: Preparing after 8 sec, Ready after 30 sec.
     const stages = [
       { title: "Order placed",     desc: "We've received your order" },
       { title: "Preparing",        desc: "The canteen is making your food" },
       { title: "Ready for pickup", desc: "Show your token at the counter" },
       { title: "Collected",        desc: "Enjoy your meal!" }
     ];
-    const PREP_MS = 8000, READY_MS = 30000;
+    const STATUS = { cancelled: -1, placed: 0, preparing: 1, ready: 2, collected: 3 };
 
-    // ---------- SAVED DATA ----------
-    function load(key, fallback) {
-      try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (e) { return fallback; }
+    // ---------- SAVED DATA (cart, favourites and coupon are kept per account) ----------
+    let userId = null;
+    function key(name) { return "u" + userId + "_" + name; }
+    function load(name, fallback) {
+      try { return JSON.parse(localStorage.getItem(key(name))) || fallback; } catch (e) { return fallback; }
     }
-    function save(key, value) {
-      try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+    function save(name, value) {
+      try { localStorage.setItem(key(name), JSON.stringify(value)); } catch (e) {}
     }
 
-    let cart = load("cart", {});
-    let orders = load("orders", []);
-    let favs = load("favs", []);
-    let profile = load("profile", { name: "", dark: false });
-    let coupon = load("coupon", "");
-    let tokenCounter = load("tokenCounter", 0);
+    let cart = {};
+    let orders = [];          // comes from the server
+    let favs = [];
+    let profile = { name: "", dark: false };
+    let coupon = "";
+    let notified = [];
+    let placing = false;
     let category = "All";
     let offerIndex = 0;
     let currentPage = "home";
     let ordersTab = "active";
     let trackId = null;
-
-    // Make orders from older versions work with the new design
-    function normalizeOrders() {
-      orders.forEach((o, i) => {
-        if (!o.id) o.id = (o.placedAt || Date.now()) + i;
-        if (!o.placedAt) o.placedAt = Date.now() - 60000;
-        if (!o.lines) {
-          o.lines = [];
-          if (o.items) {
-            for (let k in o.items) {
-              const it = items.find(x => x.id === Number(k));
-              if (it) o.lines.push({ id: it.id, name: it.name, price: it.price, qty: o.items[k] });
-            }
-          }
-        }
-        if (o.subtotal === undefined) o.subtotal = o.total;
-        if (o.discount === undefined) o.discount = 0;
-        if (o.notified === undefined) o.notified = true;
-      });
-      save("orders", orders);
-    }
-    normalizeOrders();
 
     // ---------- HELPERS ----------
     function esc(text) {
@@ -329,6 +322,39 @@
 
     function clock(ms) {
       return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    // talk to the server
+    async function api(url, body) {
+      const r = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body || {})
+      });
+      const data = await r.json().catch(() => ({}));
+      if (r.status === 401) { location.href = "/login.html"; throw new Error("Please log in"); }
+      if (!r.ok) throw new Error(data.error || "Something went wrong");
+      return data;
+    }
+
+    async function refreshOrders() {
+      try {
+        const r = await fetch("/api/orders");
+        if (r.status === 401) { location.href = "/login.html"; return; }
+        if (r.ok) orders = await r.json();
+      } catch (e) {}
+    }
+
+    // reload the menu so price changes and "sold out" show up without refreshing the page
+    async function refreshMenu() {
+      try {
+        const r = await fetch("/api/menu");
+        if (!r.ok) return;
+        const fresh = await r.json();
+        if (JSON.stringify(fresh) === JSON.stringify(items)) return;
+        items = fresh;
+        renderHome(); renderMenu(); renderCart(); updateBadge();
+      } catch (e) {}
     }
 
     function show(page) {
@@ -358,13 +384,15 @@
       return `<div class="card">
         ${picture(item)}
         <div class="info">
-          <b>${vegDot(item)}${item.name}</b>
+          <b>${vegDot(item)}${esc(item.name)}</b>
           <span class="tag">${item.category}</span><br>
           <span>₹${item.price}</span>
         </div>
         <div class="side">
           <button class="heart" onclick="toggleFav(${item.id})">${heart}</button>
-          <button class="add" onclick="changeQty(${item.id}, 1)">Add</button>
+          ${item.available === false
+            ? `<button class="add" disabled>Sold out</button>`
+            : `<button class="add" onclick="changeQty(${item.id}, 1)">Add</button>`}
         </div>
       </div>`;
     }
@@ -446,10 +474,12 @@
 
     // ---------- CART ----------
     function changeQty(id, change) {
+      const item = items.find(i => i.id === id);
+      if (change > 0 && item && item.available === false) { toast(item.name + " is sold out"); return; }
       cart[id] = (cart[id] || 0) + change;
       if (cart[id] <= 0) delete cart[id];
       save("cart", cart);
-      if (change > 0) toast(items.find(i => i.id === id).name + " added 🛒");
+      if (change > 0 && item) toast(item.name + " added 🛒");
       renderCart();
       updateBadge();
     }
@@ -498,7 +528,7 @@
         const qty = cart[id];
         html += `<div class="card">
           ${picture(item)}
-          <div class="info"><b>${vegDot(item)}${item.name}</b><span>₹${item.price * qty}</span></div>
+          <div class="info"><b>${vegDot(item)}${esc(item.name)}</b><span>₹${item.price * qty}</span>${item.available === false ? `<br><small style="color:#dc2626">Sold out, please remove</small>` : ""}</div>
           <div class="qty">
             <button onclick="changeQty(${item.id}, -1)">−</button>
             <b>${qty}</b>
@@ -520,7 +550,7 @@
       const msg = document.getElementById("couponMsg");
       msg.style.color = d.amount > 0 ? "#16a34a" : "#d97706";
       msg.textContent = d.msg;
-      if (coupon) document.getElementById("couponInput").value = coupon;
+      document.getElementById("couponInput").value = coupon;
     }
 
     function updateBadge() {
@@ -530,7 +560,6 @@
       badge.textContent = count;
       badge.style.display = count > 0 ? "inline-block" : "none";
 
-      // floating cart bar
       const bar = document.getElementById("cartbar");
       const showBar = count > 0 && (currentPage === "home" || currentPage === "menu");
       bar.style.display = showBar ? "flex" : "none";
@@ -539,57 +568,30 @@
     }
 
     // ---------- ORDERS ----------
-    function placeOrder() {
-      if (Object.keys(cart).length === 0) return;
-
-      const lines = [];
-      for (let id in cart) {
-        const item = items.find(i => i.id === Number(id));
-        if (item) lines.push({ id: item.id, name: item.name, price: item.price, qty: cart[id] });
+    async function placeOrder() {
+      if (placing || Object.keys(cart).length === 0) return;
+      placing = true;
+      try {
+        const o = await api("/api/orders", {
+          cart: cart,
+          coupon: coupon,
+          payMethod: document.querySelector('input[name="pay"]:checked').value,
+          note: document.getElementById("note").value.trim()
+        });
+        orders.unshift(o);
+        cart = {}; coupon = "";
+        save("cart", cart); save("coupon", coupon);
+        document.getElementById("note").value = "";
+        renderCart(); updateBadge();
+        toast("Order placed! 🎉");
+        openTrack(o.id);
+      } catch (e) {
+        toast(e.message);
       }
-      const subtotal = cartSubtotal();
-      const d = calcDiscount(subtotal);
-
-      tokenCounter++;
-      save("tokenCounter", tokenCounter);
-
-      const now = Date.now();
-      orders.unshift({
-        id: now,
-        token: tokenCounter,
-        lines: lines,
-        summary: lines.map(l => l.name + " x" + l.qty).join(", "),
-        note: document.getElementById("note").value.trim(),
-        subtotal: subtotal,
-        discount: d.amount,
-        coupon: d.amount > 0 ? coupon : "",
-        total: subtotal - d.amount,
-        time: new Date(now).toLocaleString(),
-        placedAt: now,
-        collectedAt: 0,
-        cancelled: false,
-        notified: false,
-        rating: 0
-      });
-      save("orders", orders);
-
-      cart = {}; coupon = "";
-      save("cart", cart); save("coupon", coupon);
-      document.getElementById("note").value = "";
-      document.getElementById("couponInput").value = "";
-      renderCart();
-      toast("Order placed! 🎉");
-      openTrack(now);
+      placing = false;
     }
 
-    // -1 cancelled, 0 placed, 1 preparing, 2 ready, 3 collected
-    function statusOf(o) {
-      if (o.cancelled) return -1;
-      if (o.collectedAt) return 3;
-      const ms = Date.now() - o.placedAt;
-      return ms < PREP_MS ? 0 : ms < READY_MS ? 1 : 2;
-    }
-
+    function statusOf(o) { return STATUS[o.status]; }
     function findOrder(id) { return orders.find(o => o.id === id); }
 
     function reorder(id) {
@@ -603,33 +605,28 @@
       show("cart");
     }
 
+    async function orderAction(url, body, message) {
+      try {
+        await api(url, body);
+        await refreshOrders();
+        renderTrack();
+        if (message) toast(message);
+      } catch (e) {
+        await refreshOrders();
+        renderTrack();
+        toast(e.message);
+      }
+    }
+
     function cancelOrder(id) {
-      const o = findOrder(id);
-      if (!o || statusOf(o) !== 0) { toast("Too late, it's already being prepared"); return; }
       if (!confirm("Cancel this order?")) return;
-      o.cancelled = true;
-      o.cancelledAt = Date.now();
-      save("orders", orders);
-      renderTrack();
-      toast("Order cancelled");
+      orderAction("/api/orders/" + id + "/cancel", {}, "Order cancelled");
     }
-
     function collectOrder(id) {
-      const o = findOrder(id);
-      if (!o) return;
-      o.collectedAt = Date.now();
-      save("orders", orders);
-      renderTrack();
-      toast("Enjoy your meal! 😋");
+      orderAction("/api/orders/" + id + "/collect", {}, "Enjoy your meal! 😋");
     }
-
     function rate(id, stars) {
-      const o = findOrder(id);
-      if (!o) return;
-      o.rating = stars;
-      save("orders", orders);
-      renderTrack();
-      toast("Thanks for rating! ⭐");
+      orderAction("/api/orders/" + id + "/rate", { stars: stars }, "Thanks for rating! ⭐");
     }
 
     function switchTab(tab) {
@@ -669,6 +666,38 @@
         : `<div class="empty">${ordersTab === "active" ? "No active orders 🍽️<br>Hungry? Order something!" : "No past orders yet 🧾"}</div>`;
     }
 
+    // ---------- UPI PAYMENT BOX ----------
+    const qrCache = {};
+    async function loadQR(id) {
+      if (qrCache[id]) return;
+      qrCache[id] = { loading: true };
+      try {
+        const r = await fetch("/api/orders/" + id + "/qr");
+        qrCache[id] = r.ok ? await r.json() : { error: true };
+      } catch (e) { qrCache[id] = { error: true }; }
+      if (currentPage === "track") renderTrack();
+    }
+
+    function payBox(o) {
+      if (o.payMethod !== "upi" || o.status === "cancelled") return "";
+      const c = `<div class="box" style="text-align:center">`;
+      if (o.payStatus === "paid") return c + `✅ <b>Payment received</b></div>`;
+      if (o.payStatus === "claimed") return c + `⏳ <b>Waiting for the canteen to confirm your payment</b></div>`;
+      const q = qrCache[o.id];
+      if (!q) { loadQR(o.id); return c + `Loading QR...</div>`; }
+      if (q.loading) return c + `Loading QR...</div>`;
+      if (q.error) return c + `Couldn't load the QR. Pay at the counter instead.</div>`;
+      return c + `<h3>📱 Scan to pay ₹${o.total}</h3>
+        <img src="${q.qr}" alt="UPI QR" style="width:220px;max-width:100%">
+        <div style="font-size:13px;color:var(--muted);margin:6px 0 10px">Scan with GPay, PhonePe, Paytm or any UPI app<br>Paying to ${esc(q.upiId)}</div>
+        <a href="${q.link}" style="display:block;margin-bottom:10px;color:#8B5CF6">Open UPI app (on phone)</a>
+        <button class="green-btn" onclick="claimPaid(${o.id})">✅ I've paid</button></div>`;
+    }
+
+    function claimPaid(id) {
+      orderAction("/api/orders/" + id + "/paid", {}, "Thanks! Waiting for the canteen to confirm");
+    }
+
     function renderTrack() {
       const o = findOrder(trackId);
       const box = document.getElementById("trackBody");
@@ -686,13 +715,10 @@
       } else {
         const label = ["📩 Order received", "👨‍🍳 Being prepared", "🎉 Ready! Collect at the counter", "✅ Collected"][s];
         let eta = "";
-        if (s < 2) {
-          const left = Math.max(0, Math.ceil((o.placedAt + READY_MS - Date.now()) / 1000));
-          eta = `<div class="eta">⏱️ Ready in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}</div>`;
-        }
+        if (s < 2) eta = `<div class="eta">⏳ Waiting for the canteen</div>`;
         top = `<div class="tcard"><small>YOUR TOKEN</small><div class="num">${o.token}</div><b>${label}</b><br>${eta}</div>`;
 
-        const times = [o.placedAt, o.placedAt + PREP_MS, o.placedAt + READY_MS, o.collectedAt];
+        const times = [o.placedAt, o.preparingAt, o.readyAt, o.collectedAt];
         steps = stages.map((st, k) => {
           const done = k <= s;
           const next = k + 1 <= s;
@@ -704,14 +730,18 @@
         }).join("");
       }
 
+      const payLabel = o.payMethod === "upi"
+        ? (o.payStatus === "paid" ? "Paid by UPI" : "To pay (UPI)")
+        : (s === 3 ? "Paid" : "Pay at counter");
+
       const bill = `<div class="box">
         <h3>🧾 Order details</h3>
         ${o.lines.map(l => `<div class="row"><span>${esc(l.name)} × ${l.qty}</span><span>₹${l.price * l.qty}</span></div>`).join("")}
         ${o.note ? `<div class="row"><span>📝 ${esc(o.note)}</span><span></span></div>` : ""}
         <div class="row" style="border-top:1px dashed var(--line);padding-top:8px"><span>Subtotal</span><span>₹${o.subtotal}</span></div>
         ${o.discount ? `<div class="row" style="color:#16a34a"><span>Discount ${o.coupon ? "(" + esc(o.coupon) + ")" : ""}</span><span>− ₹${o.discount}</span></div>` : ""}
-        <div class="row big"><span>${s === 3 ? "Paid" : "Pay at counter"}</span><span>₹${o.total}</span></div>
-        <small style="color:var(--muted)">${o.time}</small>
+        <div class="row big"><span>${payLabel}</span><span>₹${o.total}</span></div>
+        <small style="color:var(--muted)">${new Date(o.placedAt).toLocaleString()}</small>
       </div>`;
 
       let actions = "";
@@ -723,28 +753,31 @@
       }
       if (s === 3 || s === -1) actions += `<button class="reorder" onclick="reorder(${o.id})">🔁 Order again</button>`;
 
-      box.innerHTML = top + `<div class="box"><h3>Order status</h3><div class="timeline">${steps}</div></div>` + bill + actions;
+      box.innerHTML = top + payBox(o) + `<div class="box"><h3>Order status</h3><div class="timeline">${steps}</div></div>` + bill + actions;
     }
 
-    // Pop-up when an order becomes Ready
+    // Pop-up when one of your orders becomes Ready
     function checkReady() {
-      let changed = false;
       orders.forEach(o => {
-        if (!o.notified && statusOf(o) >= 2) {
-          o.notified = true;
-          changed = true;
+        if (o.status === "ready" && !notified.includes(o.id)) {
+          notified.push(o.id);
+          save("notified", notified);
           toast("🎉 Token " + o.token + " is ready! Collect it at the counter");
         }
       });
-      if (changed) save("orders", orders);
     }
 
     // ---------- PROFILE ----------
-    function saveName() {
-      profile.name = document.getElementById("nameInput").value.trim();
-      save("profile", profile);
-      renderHome(); renderProfile();
-      toast("Saved ✅");
+    async function saveName() {
+      try {
+        const data = await api("/api/profile", { name: document.getElementById("nameInput").value });
+        profile.name = data.name;
+        save("profile", profile);
+        renderHome(); renderProfile();
+        toast("Saved ✅");
+      } catch (e) {
+        toast(e.message);
+      }
     }
 
     function toggleDark(on) {
@@ -757,7 +790,7 @@
       document.getElementById("nameInput").value = profile.name;
       document.getElementById("avatar").textContent = profile.name ? profile.name[0].toUpperCase() : "?";
       document.getElementById("darkToggle").checked = profile.dark;
-      const real = orders.filter(o => !o.cancelled);
+      const real = orders.filter(o => o.status !== "cancelled");
       const spent = real.reduce((sum, o) => sum + o.total, 0);
       document.getElementById("stats").innerHTML =
         `<div class="stat"><b>${real.length}</b>Orders</div>
@@ -766,21 +799,80 @@
     }
 
     function resetAll() {
-      if (confirm("Delete your cart, orders and favourites?")) {
-        try { localStorage.clear(); } catch (e) {}
-        location.reload();
+      if (confirm("Clear your cart and favourites? Your past orders stay saved.")) {
+        cart = {}; favs = []; coupon = "";
+        save("cart", cart); save("favs", favs); save("coupon", coupon);
+        renderAll();
+        toast("Cleared ✅");
       }
     }
 
+    function logout() {
+      fetch("/api/logout", { method: "POST" }).then(() => { location.href = "/login.html"; });
+    }
+
+    function renderAll() {
+      renderHome(); renderMenu(); renderCart(); renderOrders(); renderProfile(); updateBadge();
+    }
+
     // ---------- START ----------
-    document.body.classList.toggle("dark", profile.dark);
-    renderHome(); renderMenu(); renderCart(); renderOrders(); updateBadge(); renderBanner();
-    setInterval(() => { offerIndex = (offerIndex + 1) % offers.length; renderBanner(); }, 3500);
-    setInterval(() => {
-      checkReady();
-      if (currentPage === "track") renderTrack();
-      if (currentPage === "orders") renderOrders();
-    }, 1000);
+    async function init() {
+      // 1. who is logged in?
+      let me;
+      try {
+        const r = await fetch("/api/me");
+        if (r.status === 401) { location.href = "/login.html"; return; }
+        me = await r.json();
+      } catch (e) {
+        document.body.innerHTML = "<p style='padding:24px;font-family:sans-serif'>Can't reach the server. Is it running?</p>";
+        return;
+      }
+
+      // the canteen account has its own page
+      if (me.isOwner) { location.href = "/canteen.html"; return; }
+      userId = me.id;
+
+      // 2. load this account's saved cart, favourites and settings
+      cart = load("cart", {});
+      favs = load("favs", []);
+      coupon = load("coupon", "");
+      profile = load("profile", { name: "", dark: false });
+      profile.name = me.name;
+      document.body.classList.toggle("dark", profile.dark);
+
+      // 3. menu and orders from the database
+      try {
+        const r = await fetch("/api/menu");
+        if (r.ok) items = await r.json();
+      } catch (e) { console.log("Using built-in menu"); }
+      await refreshOrders();
+
+      // don't pop up "ready" for orders that were already ready before this page opened
+      const saved = load("notified", null);
+      if (saved) notified = saved;
+      else {
+        notified = orders.filter(o => o.status === "ready" || o.status === "collected").map(o => o.id);
+        save("notified", notified);
+      }
+
+      renderAll();
+      renderBanner();
+
+      setInterval(() => { offerIndex = (offerIndex + 1) % offers.length; renderBanner(); }, 3500);
+
+      // ask the server for fresh order status every 2 seconds
+      setInterval(async () => {
+        await refreshOrders();
+        checkReady();
+        if (currentPage === "orders") renderOrders();
+        if (currentPage === "track") renderTrack();
+      }, 2000);
+
+      // check for price changes and sold-out items every 10 seconds
+      setInterval(refreshMenu, 10000);
+    }
+
+    init();
   </script>
 </body>
 </html>
