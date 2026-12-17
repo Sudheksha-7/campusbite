@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CampusBite · Canteen</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: sans-serif; background: #F5F3FF; color: #1f1b2e; }
+    .top { background: #6D28D9; color: white; padding: 18px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .top h1 { margin: 0; font-size: 22px; }
+    .top button { background: rgba(255,255,255,.2); color: white; border: none; padding: 8px 14px; border-radius: 10px; cursor: pointer; font-size: 14px; }
+    .wrap { max-width: 1100px; margin: auto; padding: 0 20px; }
+    .tabs { display: flex; gap: 8px; padding: 16px 0 0; }
+    .tab { background: white; border: 1px solid #6D28D9; color: #6D28D9; padding: 10px 18px; border-radius: 20px; cursor: pointer; font-size: 15px; }
+    .tab.active { background: #6D28D9; color: white; font-weight: bold; }
+    .stats { display: flex; gap: 12px; padding-top: 16px; }
+    .stat { flex: 1; background: white; border-radius: 14px; padding: 14px; text-align: center; }
+    .stat b { display: block; font-size: 26px; color: #6D28D9; }
+    .board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 16px 0; align-items: start; }
+    @media (max-width: 800px) { .board { grid-template-columns: 1fr; } .stats { flex-wrap: wrap; } }
+    .col h2 { margin: 0 0 10px; font-size: 17px; }
+    .count { background: #FBBF24; color: #1f1b2e; border-radius: 10px; padding: 1px 8px; font-size: 13px; margin-left: 6px; }
+    .order { background: white; border-radius: 14px; padding: 14px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(109,40,217,.08); border-left: 6px solid #6D28D9; }
+    .order.preparing { border-left-color: #f59e0b; }
+    .order.ready { border-left-color: #16a34a; }
+    .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .token { font-size: 30px; font-weight: bold; color: #6D28D9; }
+    .meta { color: #777; font-size: 13px; }
+    .items { margin: 8px 0; font-size: 15px; }
+    .note { background: #fef3c7; border-radius: 8px; padding: 6px 10px; font-size: 14px; margin-bottom: 8px; }
+    .act { width: 100%; border: none; padding: 12px; border-radius: 10px; font-size: 15px; font-weight: bold; cursor: pointer; background: #6D28D9; color: white; }
+    .order.preparing .act { background: #f59e0b; color: #1f1b2e; }
+    .order.ready .act { background: #16a34a; }
+    .empty { color: #999; text-align: center; padding: 24px 0; font-size: 14px; }
+    #msg { text-align: center; padding: 40px 20px; color: #dc2626; display: none; }
+
+    .paytag { border-radius: 8px; padding: 6px 10px; font-size: 14px; margin: 6px 0; }
+    .paytag.ok { background: #dcfce7; color: #166534; }
+    .paytag.wait { background: #fef3c7; color: #92400e; }
+
+    .panel { background: white; border-radius: 14px; padding: 16px; margin-top: 16px; }
+    .panel h3 { margin: 0 0 12px; }
+    .add-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .add-form input, .add-form select { padding: 10px; border: 1px solid #ddd6fe; border-radius: 10px; font-size: 15px; font-family: inherit; }
+    .add-form .btn { background: #6D28D9; color: white; border: none; padding: 10px 18px; border-radius: 10px; cursor: pointer; font-size: 15px; }
+    .mrow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #f0ecfd; }
+    .mrow:last-child { border-bottom: none; }
+    .mname { flex: 1; font-size: 15px; }
+    .mname small { color: #777; }
+    .mrow input { width: 80px; padding: 8px; border: 1px solid #ddd6fe; border-radius: 8px; font-size: 15px; }
+    .stock { border: none; padding: 8px 12px; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: bold; width: 92px; }
+    .stock.in { background: #dcfce7; color: #166534; }
+    .stock.out { background: #fee2e2; color: #991b1b; }
+    .sold { opacity: .55; }
+
+    .chart { display: flex; gap: 10px; height: 200px; align-items: stretch; }
+    .bar { flex: 1; display: flex; flex-direction: column; align-items: center; }
+    .barbox { flex: 1; width: 100%; display: flex; align-items: flex-end; }
+    .fill { width: 100%; background: #6D28D9; border-radius: 6px 6px 0 0; min-height: 3px; }
+    .bar .val { font-size: 12px; color: #6D28D9; font-weight: bold; margin-bottom: 4px; }
+    .bar .lbl { font-size: 12px; color: #777; margin-top: 6px; }
+    .toprow { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f0ecfd; }
+    .twocol { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+    @media (max-width: 800px) { .twocol { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <h1>👨‍🍳 CampusBite Canteen</h1>
+    <button onclick="logout()">Log out</button>
+  </div>
+
+  <div id="msg"></div>
+
+  <div id="main" class="wrap" style="display:none">
+    <div class="tabs">
+      <button class="tab active" id="tab-orders" onclick="setTab('orders')">🧾 Orders</button>
+      <button class="tab" id="tab-menu" onclick="setTab('menu')">🍽️ Menu</button>
+      <button class="tab" id="tab-stats" onclick="setTab('stats')">📊 Stats</button>
+    </div>
+
+    <!-- ORDERS -->
+    <div id="sec-orders">
+      <div class="stats">
+        <div class="stat"><b id="todayOrders">0</b>Orders today</div>
+        <div class="stat"><b id="todaySales">₹0</b>Sales today</div>
+        <div class="stat"><b id="waiting">0</b>Waiting now</div>
+      </div>
+      <div class="board">
+        <div class="col"><h2>🆕 New <span class="count" id="c-placed">0</span></h2><div id="l-placed"></div></div>
+        <div class="col"><h2>🍳 Preparing <span class="count" id="c-preparing">0</span></h2><div id="l-preparing"></div></div>
+        <div class="col"><h2>✅ Ready <span class="count" id="c-ready">0</span></h2><div id="l-ready"></div></div>
+      </div>
+    </div>
+
+    <!-- MENU -->
+    <div id="sec-menu" style="display:none">
+      <div class="panel">
+        <h3>➕ Add a new item</h3>
+        <div class="add-form">
+          <input id="newName" placeholder="Name" style="width:170px">
+          <input id="newPrice" type="number" placeholder="Price ₹" style="width:100px">
+          <select id="newCategory">
+            <option>Snacks</option><option>Meals</option><option>Drinks</option>
+            <option>Ice Cream</option><option>Chocolates</option><option>Sweets</option>
+          </select>
+          <input id="newEmoji" placeholder="Emoji" style="width:70px">
+          <label><input type="checkbox" id="newVeg" checked> Veg</label>
+          <button class="btn" onclick="addItem()">Add item</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Menu items</h3>
+        <div id="menuRows"></div>
+      </div>
+    </div>
+
+    <!-- STATS -->
+    <div id="sec-stats" style="display:none">
+      <div class="stats">
+        <div class="stat"><b id="s-orders">0</b>Orders (7 days)</div>
+        <div class="stat"><b id="s-sales">₹0</b>Sales (7 days)</div>
+        <div class="stat"><b id="s-rating">–</b>Average rating</div>
+      </div>
+      <div class="twocol">
+        <div class="panel"><h3>Sales per day</h3><div class="chart" id="chart"></div></div>
+        <div class="panel"><h3>🏆 Most ordered</h3><div id="topList"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const NEXT = { placed: "preparing", preparing: "ready", ready: "collected" };
+    const LABEL = { placed: "Start preparing", preparing: "Mark ready", ready: "Handed over" };
+    let menuItems = [];
+
+    function esc(text) {
+      return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function showMessage(text) {
+      document.getElementById("main").style.display = "none";
+      const m = document.getElementById("msg");
+      m.style.display = "block";
+      m.textContent = text;
+    }
+
+    function setTab(t) {
+      ["orders", "menu", "stats"].forEach(x => {
+        document.getElementById("sec-" + x).style.display = x === t ? "block" : "none";
+        document.getElementById("tab-" + x).classList.toggle("active", x === t);
+      });
+      if (t === "menu") loadMenu();
+      if (t === "stats") loadStats();
+    }
+
+    async function post(url, body) {
+      const r = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body || {})
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { alert(d.error || "Something went wrong"); return false; }
+      return true;
+    }
+
+    // ---------- ORDERS ----------
+    function payBadge(o) {
+      if (o.payMethod !== "upi") return `<div class="meta">💵 Pay at counter</div>`;
+      if (o.payStatus === "paid") return `<div class="paytag ok">✅ UPI paid</div>`;
+      const msg = o.payStatus === "claimed" ? "Student says they paid. Check your UPI app." : "UPI payment not done yet";
+      return `<div class="paytag wait">📱 ${msg}</div>
+        <button class="act" style="background:#16a34a;margin-bottom:8px" onclick="confirmPay(${o.id})">Confirm payment received</button>`;
+    }
+
+    async function confirmPay(id) {
+      await post("/api/canteen/orders/" + id + "/payment", {});
+      loadOrders();
+    }
+
+    function card(o) {
+      const mins = Math.floor((Date.now() - o.placedAt) / 60000);
+      const ago = mins < 1 ? "just now" : mins + " min ago";
+      return `<div class="order ${o.status}">
+        <div class="head"><span class="token">#${o.token}</span><span class="meta">${ago}</span></div>
+        <div class="meta">👤 ${esc(o.customer)} · ₹${o.total}</div>
+        ${payBadge(o)}
+        <div class="items">${o.lines.map(l => esc(l.name) + " × " + l.qty).join("<br>")}</div>
+        ${o.note ? `<div class="note">📝 ${esc(o.note)}</div>` : ""}
+        <button class="act" onclick="setStatus(${o.id}, '${NEXT[o.status]}')">${LABEL[o.status]}</button>
+      </div>`;
+    }
+
+    async function loadOrders() {
+      try {
+        const r = await fetch("/api/canteen/orders");
+        if (r.status === 401) { location.href = "/login.html"; return; }
+        if (r.status === 403) { showMessage("This page is only for the canteen account."); return; }
+        const data = await r.json();
+
+        document.getElementById("msg").style.display = "none";
+        document.getElementById("main").style.display = "block";
+        document.getElementById("todayOrders").textContent = data.todayOrders;
+        document.getElementById("todaySales").textContent = "₹" + data.todaySales;
+        document.getElementById("waiting").textContent = data.orders.length;
+
+        ["placed", "preparing", "ready"].forEach(st => {
+          const list = data.orders.filter(o => o.status === st);
+          document.getElementById("c-" + st).textContent = list.length;
+          document.getElementById("l-" + st).innerHTML =
+            list.length ? list.map(card).join("") : `<div class="empty">Nothing here</div>`;
+        });
+      } catch (e) {
+        showMessage("Can't reach the server. Is it running?");
+      }
+    }
+
+    async function setStatus(id, status) {
+      await post("/api/canteen/orders/" + id + "/status", { status: status });
+      loadOrders();
+    }
+
+    // ---------- MENU MANAGER ----------
+    async function loadMenu() {
+      const r = await fetch("/api/menu");
+      menuItems = await r.json();
+      renderMenuRows();
+    }
+
+    function renderMenuRows() {
+      document.getElementById("menuRows").innerHTML = menuItems.map(i => `
+        <div class="mrow ${i.available ? "" : "sold"}">
+          <div class="mname">${esc(i.emoji || "")} ${esc(i.name)} <small>· ${esc(i.category)}</small></div>
+          <span>₹</span>
+          <input type="number" value="${i.price}" onchange="setPrice(${i.id}, this.value)">
+          <button class="stock ${i.available ? "in" : "out"}" onclick="setStock(${i.id}, ${i.available ? "false" : "true"})">
+            ${i.available ? "In stock" : "Sold out"}
+          </button>
+        </div>`).join("");
+    }
+
+    async function setPrice(id, value) {
+      await post("/api/canteen/menu/" + id, { price: value });
+      loadMenu();
+    }
+
+    async function setStock(id, available) {
+      await post("/api/canteen/menu/" + id, { available: available });
+      loadMenu();
+    }
+
+    async function addItem() {
+      const ok = await post("/api/canteen/menu", {
+        name: document.getElementById("newName").value,
+        price: document.getElementById("newPrice").value,
+        category: document.getElementById("newCategory").value,
+        emoji: document.getElementById("newEmoji").value,
+        veg: document.getElementById("newVeg").checked
+      });
+      if (ok) {
+        document.getElementById("newName").value = "";
+        document.getElementById("newPrice").value = "";
+        document.getElementById("newEmoji").value = "";
+        loadMenu();
+      }
+    }
+
+    // ---------- STATS ----------
+    async function loadStats() {
+      const r = await fetch("/api/canteen/stats");
+      if (!r.ok) return;
+      const d = await r.json();
+
+      const totalOrders = d.days.reduce((s, x) => s + x.orders, 0);
+      const totalSales = d.days.reduce((s, x) => s + x.sales, 0);
+      document.getElementById("s-orders").textContent = totalOrders;
+      document.getElementById("s-sales").textContent = "₹" + totalSales;
+      document.getElementById("s-rating").textContent = d.ratingCount ? d.avgRating + " ⭐" : "–";
+
+      const max = Math.max(1, ...d.days.map(x => x.sales));
+      document.getElementById("chart").innerHTML = d.days.map(x => `
+        <div class="bar">
+          <span class="val">₹${x.sales}</span>
+          <div class="barbox"><div class="fill" style="height:${Math.round(x.sales / max * 100)}%"></div></div>
+          <span class="lbl">${esc(x.label)}</span>
+        </div>`).join("");
+
+      document.getElementById("topList").innerHTML = d.top.length
+        ? d.top.map((t, i) => `<div class="toprow"><span>${i + 1}. ${esc(t.name)}</span><b>${t.qty}</b></div>`).join("")
+        : `<div class="empty">No orders yet</div>`;
+    }
+
+    function logout() {
+      fetch("/api/logout", { method: "POST" }).then(() => { location.href = "/login.html"; });
+    }
+
+    loadOrders();
+    setInterval(loadOrders, 3000);
+  </script>
+</body>
+</html>
